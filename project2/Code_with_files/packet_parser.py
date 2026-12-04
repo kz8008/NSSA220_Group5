@@ -1,22 +1,65 @@
 #!/bin/python
-import re
+"""""
+TEXT vs HEX 
+  - Parsed from HEX:  source IP, destination IP, ICMP type, sequence number,
+                      TTL, frame length, ICMP payload (data) size
+  - Parsed from TEXT: time 
+"""
+
+
+def hex_to_ip(byte_list):
+    
+    return ".".join(str(int(b, 16)) for b in byte_list)
+
+
+def parse_hex(hex_bytes):
+   
+    if len(hex_bytes) < 42:
+        return None
+
+    # must be IPv4 carrying ICMP
+    if hex_bytes[12] + hex_bytes[13] != "0800":
+        return None
+    if int(hex_bytes[23], 16) != 1:
+        return None
+
+    ip_header_len = (int(hex_bytes[14], 16) & 0x0F) * 4
+    icmp_start = 14 + ip_header_len
+
+    icmp_type = int(hex_bytes[icmp_start], 16)
+    if icmp_type not in (8, 0):          # only Echo Request (8) / Echo Reply (0)
+        return None
+
+    ip_total_len = int(hex_bytes[16] + hex_bytes[17], 16)
+
+    return {
+        "source_ip": hex_to_ip(hex_bytes[26:30]),
+        "destination_ip": hex_to_ip(hex_bytes[30:34]),
+        "icmp_type": icmp_type,
+        "seq": int(hex_bytes[icmp_start + 6] + hex_bytes[icmp_start + 7], 16),
+        "ttl": int(hex_bytes[22], 16),
+        "frame_length": len(hex_bytes),
+        "payload_size": ip_total_len - ip_header_len - 8,   # minus IP and ICMP headers
+    }
 
 
 def parse(filename: str):
+   
     packets = []
     with open(filename, "r") as f:
         lines = f.read().splitlines()
 
     i = 0
     while i < len(lines):
-       
+        # find the start of a packet block
         if not (lines[i].startswith("No.") and i + 1 < len(lines)):
             i += 1
             continue
 
-        parts = lines[i + 1].split()
-        info = " ".join(parts[6:])
+        # time comes from the summary line 2nd column
+        time = float(lines[i + 1].split()[1])
 
+        # collect hex bytes, skip blank lines, read until the next blank/header
         j = i + 2
         while j < len(lines) and not lines[j].strip():
             j += 1
@@ -26,35 +69,18 @@ def parse(filename: str):
             j += 1
         i = j
 
-    
-        if "Echo (ping) request" in info:
-            icmp_type = 8
-        elif "Echo (ping) reply" in info:
-            icmp_type = 0
-        else:
+        fields = parse_hex(hex_bytes)
+        if fields is None:          # not an ICMP Echo Request/Reply
             continue
 
-        seq = re.search(r"seq=(\d+)", info)
-        ttl = re.search(r"ttl=(\d+)", info)
-        frame_length = int(parts[5])
-
-        packets.append({
-            "time": float(parts[1]),             
-            "source_ip": parts[2],
-            "destination_ip": parts[3],
-            "icmp_type": icmp_type,             
-            "seq": int(seq.group(1)) if seq else None,
-            "ttl": int(ttl.group(1)) if ttl else None,
-            "frame_length": frame_length,
-            "payload_size": frame_length - 42,   
-            "hex": hex_bytes,
-        })
+        fields["time"] = time       # seconds since capture start
+        packets.append(fields)
 
     return packets
 
 
 if __name__ == "__main__":
-    pkts = parse("../Captures/Node1.txt")
+    pkts = parse("Captures/Node1.txt")
     print(f"{len(pkts)} echo packets")
     for p in pkts[:3]:
-        print({k: v for k, v in p.items() if k != "hex"})
+        print(p)
