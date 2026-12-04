@@ -145,7 +145,7 @@ def compute_time_metrics(data, node_ip):
   avg_delay = (sum(delays) / len(delays)) * 1_000_000 if delays else 0     # microseconds
 
   return {
-    "Average RTT": round(avg_rtt, 2),
-    "Average Reply Delay": round(avg_delay, 2),
+    "Average RTT (ms)": round(avg_rtt, 2),
+    "Average Reply Delay (us)": round(avg_delay, 2),
     "Total RTT": sum(rtts),   # seconds
   }
