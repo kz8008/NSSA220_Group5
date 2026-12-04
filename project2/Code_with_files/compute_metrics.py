@@ -104,3 +104,48 @@ def compute_size_metrics(data, node_ip):
         metrics["Replies Received"] += 1
         
   return metrics  
+
+
+def match_pairs(data):
+  pending = {}
+  pairs = []
+
+  for packet in data:
+    if packet["icmp_type"] == 8:
+      key = (packet["source_ip"], packet["destination_ip"], packet["seq"])
+      pending[key] = packet
+
+    elif packet["icmp_type"] == 0:
+      key = (packet["destination_ip"], packet["source_ip"], packet["seq"])
+      request = pending.pop(key, None)
+      if request is not None:
+        pairs.append((request, packet))
+
+  return pairs
+
+
+def compute_time_metrics(data, node_ip):
+  pairs = match_pairs(data)
+
+  # node sent the request and received the reply
+  rtts = [
+    reply["time"] - request["time"]
+    for request, reply in pairs
+    if request["source_ip"] == node_ip
+  ]
+
+  # node received the request and sent the reply
+  delays = [
+    reply["time"] - request["time"]
+    for request, reply in pairs
+    if request["destination_ip"] == node_ip
+  ]
+
+  avg_rtt = (sum(rtts) / len(rtts)) * 1000 if rtts else 0                  # ms
+  avg_delay = (sum(delays) / len(delays)) * 1_000_000 if delays else 0     # microseconds
+
+  return {
+    "Average RTT": round(avg_rtt, 2),
+    "Average Reply Delay": round(avg_delay, 2),
+    "Total RTT": sum(rtts),   # seconds
+  }
