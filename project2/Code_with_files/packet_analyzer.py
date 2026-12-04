@@ -1,29 +1,38 @@
 #!/bin/python
 
+import os
+import sys
+
 from filter_packets import *
 from packet_parser import *
 from compute_metrics import *
 
-# imports here only for random data, remove in your code
-import random
-import string
 
+def main(capture_dir="Captures"):
+    all_rows = []
 
-def main():
-    all_data = [random.choices(string.ascii_uppercase, k=15) for _ in range(4)]
+    for node in range(1, 5):
+        raw_file = os.path.join(capture_dir, f"Node{node}.txt")
+        if not os.path.exists(raw_file):
+            print(f"Skipping node {node}: {raw_file} not found")
+            continue
 
-    for i, data in enumerate(all_data):
-        print(f"Processing {data}")
-        filtered_filename = filter(data, f"data_{random.randint(1, 9999):04d}")
-        print(f"{filtered_filename=}")
-        data_parsed = parse(filtered_filename)
-        # print(f"{data_parsed=}")
-        data_computed = compute(data_parsed)
-        # print(f"{data_computed=}")
-        # print(f"Results of processing {data}:")
-        print(f"{data_computed}")
-        print()
+        # filter
+        with open(raw_file, "r") as f:
+            raw_lines = f.readlines()
+        filtered_filename = filter(raw_lines, f"Node{node}")
+
+        # parse
+        packets = parse(filtered_filename)
+
+        # compute
+        rows = compute(packets, node)
+        all_rows += rows
+        print(f"Node {node}: {len(packets)} echo packets processed")
+
+    write_csv(all_rows)
+    print(f"Wrote {len(all_rows)} metrics to project_2_results.csv")
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else "Captures")

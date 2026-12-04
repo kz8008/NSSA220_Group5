@@ -1,3 +1,5 @@
+#!/bin/python
+
 # filters icmp echo req and reply packets
 
 def is_echo_packet(packet):
